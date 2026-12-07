@@ -19,14 +19,14 @@ abbrev ByteList := List (BitVec 8)
 namespace ByteList
 
 /--
-Converts little-endian byte list `bs` to natural number.
+Converts little-endian byte list `bs` to a natural number.
 -/
 def toNatLE (bs : ByteList) : Nat :=
   bs.foldr (fun b n ↦ b.toNat + n <<< 8) 0
 
 /--
-Converts natural number `n` to little-endian byte list of `len` bytes.
-Truncates the list to `len` bytes if `n` is too large.
+Converts natural number `n` to a little-endian byte list of `len` bytes.
+Truncates the returned list to `len` bytes if `n` is too large.
 -/
 def ofNatLE (len n : Nat) : ByteList :=
   match len with
@@ -34,14 +34,14 @@ def ofNatLE (len n : Nat) : ByteList :=
   | k + 1 => .ofNat 8 n :: ofNatLE k (n >>> 8)
 
 /--
-Converts integer `i` to little-endian byte list of `len` bytes.
-Truncates the list to `len` bytes if `i` is too small or too large.
+Converts integer `i` to a little-endian byte list of `len` bytes.
+Truncates the returned list to `len` bytes if `i` is too small or too large.
 -/
 def ofIntLE (len : Nat) (i : Int) : ByteList :=
   ofNatLE len $ Int.natAbs (i % 256^len)
 
 /--
-Converts little-endian byte list `bs` to bitvector.
+Converts little-endian byte list `bs` to a bitvector.
 -/
 def toBitVecLE (bs : ByteList) : BitVec (bs.length * 8) :=
   match bs with
@@ -49,8 +49,8 @@ def toBitVecLE (bs : ByteList) : BitVec (bs.length * 8) :=
   | b :: bs => (toBitVecLE bs ++ b).cast (by simp [Nat.succ_mul])
 
 /--
-Converts bitvector `bs` to little-endian byte list of `len` bytes.
-Truncates the list to `len` bytes if `bs` is too small or too large.
+Converts bitvector `bv` to a little-endian byte list of `len` bytes.
+Truncates the returned list to `len` bytes if `bs` is too small or too large.
 -/
 def ofBitVecLE (len : Nat) {w : Nat} (bv : BitVec w) : ByteList :=
   match len with
@@ -68,15 +68,15 @@ def popLE (bs : ByteList) (n : Nat) : Option (ByteList × ByteList) :=
 
 theorem popLE_eq_none_iff (bs : ByteList) (n : Nat) :
     ByteList.popLE bs n = none ↔ n > bs.length := by
-  refine ⟨?_, fun hn ↦ ?_⟩ <;> simp [popLE]; exact gt_iff_lt.mp hn
+  simp [popLE]
 
 theorem popLE_eq_some_iff (bs bs₁ bs₂ : ByteList) (n : Nat) :
     ByteList.popLE bs n = some (bs₁, bs₂) ↔
     n ≤ bs.length ∧ bs.take n = bs₁ ∧ bs.drop n = bs₂ := by
-  refine ⟨?_, fun _ ↦ ?_⟩ <;> simp [popLE]; assumption
+  simp [popLE]
 
 /--
-Pops `n` least-significant bytes as natural number from
+Pops `n` least-significant bytes as a natural number from
 little-endian byte list `bs`.
 -/
 def popNatLE (bs : ByteList) (n : Nat) : Option (Nat × ByteList) :=
@@ -85,7 +85,7 @@ def popNatLE (bs : ByteList) (n : Nat) : Option (Nat × ByteList) :=
   | some (l, r) => some (l.toNatLE, r)
 
 /--
-Pops `n` least-significant bytes as bitvector from
+Pops `n` least-significant bytes as a bitvector from
 little-endian byte list `bs`.
 -/
 def popBitVecLE (bs : ByteList) (n : Nat) :
@@ -103,8 +103,34 @@ end ByteList
 
 /-! ## Byte-addressable memory -/
 
-/-- Mapping of addresses to bytes. -/
-abbrev Memory (w : Nat) := BitVec w → BitVec 8
+/-- Memory address. -/
+abbrev Address (w : Nat) := BitVec w
+
+namespace Address
+
+/-- Asserts that address `addr` is 4-byte aligned. -/
+def Aligned {w : Nat} (addr : Address w) : Prop := 4 ∣ addr.toNat
+
+/-- Tests whether address `addr` is 4-byte aligned. -/
+def aligned {w : Nat} (addr : Address w) : Bool := addr &&& 3#w == 0#w
+
+theorem aligned_iff {w : Nat} (addr : Address w) :
+    addr.aligned ↔ addr.Aligned := by
+  simp only [aligned, Aligned, beq_iff_eq, ← BitVec.toNat_inj,
+    BitVec.toNat_and, BitVec.toNat_ofNat, Nat.zero_mod]
+  have h := addr.isLt
+  rw [← Nat.mod_eq_of_lt h, ← Nat.and_mod_two_pow, Nat.mod_eq_of_lt h,
+    show (3 : Nat) = 2 ^ 2 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod,
+    Nat.mod_eq_of_lt (by lia)]
+  lia
+
+instance {w : Nat} (addr : Address w) : Decidable (addr.Aligned) :=
+  decidable_of_iff (addr.aligned) (addr.aligned_iff)
+
+end Address
+
+/-- Byte-addressable memory. -/
+abbrev Memory (w : Nat) := Address w → BitVec 8
 
 namespace Memory
 
@@ -120,8 +146,8 @@ def allOnes {w : Nat} : Memory w :=
 Reads `len` bytes from memory starting at offset `addr`.
 Returns a little-endian byte list.
 -/
-def readBytesLE
-    {w : Nat} (mem : Memory w) (addr : BitVec w) (len : Nat) : ByteList :=
+def readBytesLE {w : Nat} (mem : Memory w)
+    (addr : Address w) (len : Nat) : ByteList :=
   match len with
   | 0 => []
   | k + 1 => mem addr :: mem.readBytesLE (addr + 1#w) k
@@ -132,8 +158,8 @@ Returns a little-endian encoded natural number.
 
 This definition corresponds to the read method s2n-bignum's `bytes`.
 -/
-def readBytesNatLE
-    {w : Nat} (mem : Memory w) (addr : BitVec w) (len : Nat) : Nat :=
+def readBytesNatLE {w : Nat} (mem : Memory w)
+    (addr : Address w) (len : Nat) : Nat :=
   match len with
   | 0 => 0
   | k + 1 =>
@@ -143,9 +169,8 @@ def readBytesNatLE
 Writes `len` bytes from `bs` to memory starting at offset `addr`.
 Assumes that `bs` is little-endian encoded.  Returns the updated memory.
 -/
-def writeBytesLE
-    {w : Nat} (mem : Memory w) (addr : BitVec w) (len : Nat) (bs : ByteList) :
-    Memory w :=
+def writeBytesLE {w : Nat} (mem : Memory w)
+    (addr : Address w) (len : Nat) (bs : ByteList) : Memory w :=
   match len with
   | 0 => mem
   | k + 1 =>
@@ -162,9 +187,8 @@ the address space (from `addr+k` to `addr`).  We cannot prove that this
 function is equivalent to `writeBytesLE` or `writeBytesNatLE`, unless we
 assume `len ≤ 2^w`.  See `writeBytesNatLE'_eq`.
 -/
-def writeBytesNatLE' {w : Nat}
-    (mem : Memory w) (addr : BitVec w) (len : Nat) (n : Nat) :
-    Memory w :=
+def writeBytesNatLE' {w : Nat} (mem : Memory w)
+    (addr : Address w) (len : Nat) (n : Nat) : Memory w :=
   match len with
   | 0 => mem
   | k + 1 =>
@@ -179,9 +203,8 @@ Alternative version of `writeBytesNatLE'` which performs the writing in
 direct order, from the beginning to the end of the address space.  This
 function is equivalent to `writeBytesLE ∘ ByteList.ofNat`.
 -/
-def writeBytesNatLE {w : Nat}
-    (mem : Memory w) (addr : BitVec w) (len : Nat) (n : Nat) :
-    Memory w :=
+def writeBytesNatLE {w : Nat} (mem : Memory w)
+    (addr : Address w) (len : Nat) (n : Nat) : Memory w :=
   match len with
   | 0 => mem
   | k + 1 =>
@@ -192,25 +215,25 @@ def writeBytesNatLE {w : Nat}
 /--
 Asserts that byte list `bs` is loaded on memory at address `addr`.
 -/
-def BytesLoadedLE {w : Nat}
-    (mem : Memory w) (addr : BitVec w) (bs : ByteList) : Prop :=
+def BytesLoadedLE {w : Nat} (mem : Memory w)
+    (addr : Address w) (bs : ByteList) : Prop :=
   mem.readBytesLE addr bs.length = bs
 
 /--
 Tests whether byte list `bs` is loaded on memory at address `addr`.
 -/
-def bytesLoadedLE {w : Nat}
-    (mem : Memory w) (addr : BitVec w) (bs : ByteList) : Bool :=
+def bytesLoadedLE {w : Nat} (mem : Memory w)
+    (addr : Address w) (bs : ByteList) : Bool :=
   mem.readBytesLE addr bs.length == bs
 
-theorem bytesLoadedLE_iff {w : Nat} (mem : Memory w) (addr : BitVec w)
-    (bs : ByteList) :
+theorem bytesLoadedLE_iff {w : Nat} (mem : Memory w)
+    (addr : Address w) (bs : ByteList) :
     mem.bytesLoadedLE addr bs ↔ mem.BytesLoadedLE addr bs := by
-  unfold bytesLoadedLE BytesLoadedLE; constructor
+  rw [bytesLoadedLE, BytesLoadedLE]; constructor
   · exact eq_of_beq
   · intro h; simp [h]
 
-instance {w : Nat} (mem : Memory w) (addr : BitVec w) (bs : ByteList) :
+instance {w : Nat} (mem : Memory w) (addr : Address w) (bs : ByteList) :
     Decidable (BytesLoadedLE mem addr bs) :=
   decidable_of_iff (bytesLoadedLE mem addr bs)
     (bytesLoadedLE_iff mem addr bs)
@@ -218,29 +241,30 @@ instance {w : Nat} (mem : Memory w) (addr : BitVec w) (bs : ByteList) :
 /--
 Asserts that byte list `bs` is loaded at 4-byte aligned address `addr`.
 -/
-structure AlignedBytesLoadedLE {w : Nat}
-    (mem : Memory w) (addr : BitVec w) (bs : ByteList) : Prop where
+structure AlignedBytesLoadedLE {w : Nat} (mem : Memory w)
+    (addr : Address w) (bs : ByteList) : Prop where
   /-- Address `addr` is 4-byte aligned. -/
-  aligned : (4 ∣ addr.toNat)
+  aligned : addr.Aligned
   /-- Byte list `bs` is loaded at address `addr`. -/
   bytesLoadedLE : mem.BytesLoadedLE addr bs
 
 /--
 Tests whether byte list `bs` is loaded at 4-byte aligned address `addr`.
 -/
-def alignedBytesLoadedLE {w : Nat}
-    (mem : Memory w) (addr : BitVec w) (bs : ByteList) : Bool :=
-  (4 ∣ addr.toNat) && mem.bytesLoadedLE addr bs
+def alignedBytesLoadedLE {w : Nat} (mem : Memory w)
+    (addr : Address w) (bs : ByteList) : Bool :=
+  addr.aligned && mem.bytesLoadedLE addr bs
 
 theorem alignedBytesLoadedLE_iff {w : Nat}
-    (mem : Memory w) (addr : BitVec w) (bs : ByteList) :
+    (mem : Memory w) (addr : Address w) (bs : ByteList) :
     mem.alignedBytesLoadedLE addr bs ↔
     mem.AlignedBytesLoadedLE addr bs := by
-  simp [alignedBytesLoadedLE]; constructor <;> intro ⟨hl, hr⟩
-  · exact ⟨hl, (mem.bytesLoadedLE_iff _ _).mp hr⟩
-  · exact ⟨hl, (mem.bytesLoadedLE_iff _ _ ).mpr hr⟩
+  simp only [alignedBytesLoadedLE, Bool.and_eq_true]
+  constructor <;> intro ⟨hl, hr⟩
+  · exact ⟨addr.aligned_iff.mp hl, (mem.bytesLoadedLE_iff _ _).mp hr⟩
+  · exact ⟨addr.aligned_iff.mpr hl, (mem.bytesLoadedLE_iff _ _ ).mpr hr⟩
 
-instance {w : Nat} (mem : Memory w) (addr : BitVec w) (bs : ByteList) :
+instance {w : Nat} (mem : Memory w) (addr : Address w) (bs : ByteList) :
     Decidable (mem.AlignedBytesLoadedLE addr bs) :=
   decidable_of_iff (mem.alignedBytesLoadedLE addr bs)
     (mem.alignedBytesLoadedLE_iff addr bs)

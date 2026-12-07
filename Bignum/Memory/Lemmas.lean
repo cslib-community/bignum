@@ -3,7 +3,6 @@ Copyright (c) 2026 Guilherme Lima. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Guilherme Lima
 -/
-
 module
 
 import Batteries.Data.Nat
@@ -93,12 +92,18 @@ theorem ofNatLE_toNatLE (bs : ByteList) :
   | nil => simp [ofNatLE]
   | cons b bs ih =>
     rw [bs.length_cons, ofNatLE_succ, toNatLE_cons]
-    simp [BitVec.ofNat_add, BitVec.ofNat_toNat, BitVec.ofNat_mul]
-    rw [Nat.add_div (by decide), BitVec.toNat_mod_cancel]; simp
+    simp only [BitVec.ofNat_add, BitVec.ofNat_toNat, BitVec.setWidth_eq,
+      BitVec.ofNat_mul, BitVec.reduceOfNat, BitVec.mul_zero,
+      BitVec.add_zero, List.cons.injEq, true_and]
+    rw [Nat.add_div (by decide), BitVec.toNat_mod_cancel]
+    simp only [Nat.zero_lt_succ, Nat.mul_div_left, Nat.mul_mod_left,
+      Nat.add_zero]
     have h : b.toNat / 256 = 0 ∧ (if 256 ≤ b.toNat then 1 else 0) = 0 := by
-      and_intros <;> simp <;> rw [show 256 = 2^8 from rfl] <;>
+      and_intros <;> simp only [Nat.div_eq_zero_iff, reduceCtorEq, false_or,
+        ite_eq_right_iff, Nat.succ_ne_self, imp_false, Nat.not_le] <;>
+        rw [show 256 = 2^8 from rfl] <;>
         apply b.toNat_lt_twoPow_of_le <;> simp
-    simp [h.left, h.right]; assumption
+    simp [h, ih]
 
 theorem toNatLE_ofNatLE_zero (k : Nat) :
     ByteList.toNatLE (.ofNatLE k 0) = 0 := by
@@ -120,12 +125,12 @@ theorem ofNatLE_mod_cancel (k n : Nat) :
 
 theorem toNatLE_ofNatLE_of_lt (k n : Nat) (h : n < 256^k) :
     ByteList.toNatLE (.ofNatLE k n) = n := by
-  simp [toNatLE_ofNatLE, Nat.mod_eq_iff_lt]; assumption
+  simp [toNatLE_ofNatLE, Nat.mod_eq_iff_lt, h]
 
 theorem ofIntLE_ofNat (k : Nat) (n : Nat) :
     ByteList.ofIntLE k (.ofNat n) = .ofNatLE k n := by
   rw [ofIntLE, Int.natAbs_emod_of_nonneg] <;> try lia
-  simp; apply ofNatLE_mod_cancel
+  apply ofNatLE_mod_cancel
 
 theorem toBitVecLE_nil : ByteList.toBitVecLE [] = 0#0 := by
   rfl
@@ -155,7 +160,8 @@ theorem toBitVecLE_toNat (bs : ByteList) :
   induction bs with
   | nil => simp [toBitVecLE_nil, toNatLE_nil]
   | cons b bs ih =>
-    simp [toBitVecLE_cons, ih, toNatLE_cons,
+    simp only [List.length_cons, toBitVecLE_cons, BitVec.toNat_cast,
+      BitVec.toNat_append, ih, toNatLE_cons,
       ← Nat.shiftLeft_add_eq_or_of_lt b.toNat_lt_twoPow_length]
     rw [Nat.shiftLeft_eq, Nat.add_comm]
 
@@ -218,7 +224,7 @@ end ByteList
 
 namespace Memory
 
-variable {w : Nat} (mem : Memory w) (addr : BitVec w)
+variable {w : Nat} (mem : Memory w) (addr : Address w)
 
 /-! ### readBytesLE -/
 
@@ -242,7 +248,8 @@ theorem readBytesLE_add (k₁ k₂ : Nat) :
   | zero => simp [readBytesLE_zero]
   | succ k₁ ih =>
     rw [Nat.add_comm, ← Nat.add_assoc]
-    simp [readBytesLE_succ, Nat.add_comm, List.cons_append]
+    simp only [Nat.add_comm, readBytesLE_succ, List.cons_append,
+      List.cons.injEq, true_and]
     have h : addr + BitVec.ofNat w (k₁ + 1) = addr + 1#w + .ofNat w k₁ := by
       rw [BitVec.ofNat_add, BitVec.add_assoc, BitVec.add_comm _ 1#w]
     rw [h, ← ih]
@@ -267,8 +274,9 @@ theorem readBytesLE_length_append_eq_append_iff (bs₁ bs₂ : ByteList) :
   · induction bs₁ generalizing mem addr bs₂ with
     | nil => simp [readBytesLE_zero]
     | cons _ bs₁' ih =>
-      simp [readBytesLE_succ]; intro hb; simp [hb]
-      simp [← BitVec.ofNat_add_ofNat,
+      simp only [List.length_cons, readBytesLE_succ,
+        List.cons_append, List.cons.injEq, and_imp]
+      intro hb; simp only [hb, true_and, ← BitVec.ofNat_add_ofNat,
         BitVec.add_comm (.ofNat _ bs₁'.length), ← BitVec.add_assoc]
       intro h; apply ih _ _ _ h
   · intro ⟨_, _⟩; congr
@@ -335,7 +343,10 @@ theorem writeBytesLE_zero_cons (b : BitVec 8) (bs : ByteList) :
 theorem writeBytesLE_succ_cons (k : Nat) (b : BitVec 8) (bs : ByteList) :
     mem.writeBytesLE addr (k + 1) (b :: bs) =
     (mem.writeBytesLE addr 1 [b]).writeBytesLE (addr + 1#w) k bs := by
-  simp [writeBytesLE_succ, writeBytesLE_nil]; rw [writeBytesLE_zero]
+  simp only [writeBytesLE_succ, List.headD_eq_head?_getD,
+    List.head?_cons, Option.getD_some, List.tail_cons,
+    writeBytesLE_nil, List.replicate_zero]
+  rfl
 
 theorem writeBytesLE_cons (k : Nat) (b : BitVec 8) (bs : ByteList) :
     mem.writeBytesLE addr k (b :: bs) =
@@ -356,7 +367,9 @@ theorem writeBytesLE_append (k : Nat) (bs₁ bs₂ : ByteList) :
     cases k with
     | zero => simp [writeBytesLE_zero]
     | succ _ =>
-      simp; rw [writeBytesLE_succ_cons, ih]
+      simp only [List.cons_append, List.length_cons,
+        Nat.add_min_add_right, Nat.reduceSubDiff]
+      rw [writeBytesLE_succ_cons, ih]
       conv =>
         rhs; rw [writeBytesLE_succ_cons, BitVec.ofNat_add]; arg 2
         rw [BitVec.add_comm _ 1#w, ← BitVec.add_assoc]
@@ -370,7 +383,11 @@ theorem writeBytesLE_take (k : Nat) (bs : ByteList) :
     | zero => apply writeBytesLE_zero
     | succ _ =>
       rw [writeBytesLE_cons, writeBytesLE_cons, writeBytesLE_succ_cons]
-      simp [writeBytesLE_zero]; rw [← ih, ← writeBytesLE_succ_cons]
+      simp only [List.take_succ_cons, Nat.add_eq_zero_iff,
+        Nat.succ_ne_self, and_false, ↓reduceIte, writeBytesLE_zero,
+        BitVec.ofNat_eq_ofNat, Nat.pred_eq_sub_one, Nat.sub_self,
+        Nat.add_one_sub_one]
+      rw [← ih, ← writeBytesLE_succ_cons]
 
 theorem writeBytesLE_add (k₁ k₂ : Nat) (bs : ByteList) :
     mem.writeBytesLE addr (k₁ + k₂) bs =
@@ -415,7 +432,9 @@ theorem writeBytesNatLE'_succ'' (k n : Nat) (hk : k < 2^w) :
     by_cases hx : x = addr
     · simp [hx, fk, hne.symm, ha]
     · by_cases hx' : x = addr + BitVec.ofNat w (k + 1)
-      · simp [hx', fk, hne, ha]; rw [Nat.div_div_eq_div_mul,
+      · simp only [hx', beq_iff_eq, hne, ↓reduceIte, BEq.rfl,
+          Nat.reducePow, ha, fk]
+        rw [Nat.div_div_eq_div_mul,
           Nat.mul_comm 256, Nat.mul_add, Nat.pow_add]
       · simp [hx', ha]
 
@@ -445,8 +464,8 @@ theorem writeBytesNatLE_mod_cancel (k n : Nat) :
       rw [Nat.mul_add, Nat.pow_add]
     have e₂ : mem.writeBytesNatLE addr 1 (n % (2^(8 * k) * 256))
         = mem.writeBytesNatLE addr 1 n := by
-      simp [e₁, writeBytesNatLE]
-      funext x; by_cases h : x = addr <;> simp [h]; congr 1;
+      simp only [writeBytesNatLE, beq_iff_eq, e₁]
+      funext x; by_cases h : x = addr <;> simp only [h, ↓reduceIte]; congr 1;
       rw [Nat.mod_mod_of_dvd]; rw [← e₁]; apply Nat.dvd_mul_left
     rw [writeBytesNatLE_succ', ← e₁, Nat.mod_mul_left_div_self, ih]
     rw [e₂, ← writeBytesNatLE_succ']
@@ -533,7 +552,7 @@ theorem BytesLoadedLE_ofBitVecLE_iff (len : Nat) {w : Nat} (bv : BitVec w) :
 
 /-! ### AlignedBytesLoadedLE -/
 
-theorem AlignedBytesLoadedLE_nil (ha : 4 ∣ addr.toNat) :
+theorem AlignedBytesLoadedLE_nil (ha : addr.Aligned) :
     mem.AlignedBytesLoadedLE addr [] :=
   ⟨ha, mem.BytesLoadedLE_nil addr⟩
 
@@ -556,6 +575,7 @@ theorem AlignedBytesLoadedLE_append'
   constructor
   · rw [AlignedBytesLoadedLE_append]; intro ⟨hl, hr⟩
     refine ⟨hl, ⟨?_, hr⟩⟩; have ha := hl.aligned
+    rw [Address.Aligned] at ha ⊢
     rw [BitVec.toNat_add, BitVec.toNat_ofNat]
     by_cases 2 ≤ w
     · have h4 : 4 ∣ 2^w := by

@@ -212,17 +212,19 @@ def LANE_B (i : Nat) : Component (BitVec 128) (BitVec 128) :=
 /-! ## Memory -/
 
 /-- Multi-byte chunk of memory (little-endian). -/
-def bytes (addr : BitVec 64) (len : Nat) : Component State ByteList :=
+def bytes (addr : Address 64) (len : Nat) : Component State ByteList :=
   memory :> .bytesLE addr len
 
 namespace State
 
 /-- Tests whether `bs` is loaded on memory at 4-byte aligned `addr`. -/
-def alignedBytesLoaded (s : State) (addr : BitVec 64) (bs : ByteList) : Bool :=
+def alignedBytesLoaded (s : State)
+    (addr : Address 64) (bs : ByteList) : Bool :=
   (s.read memory).alignedBytesLoadedLE addr bs
 
 /-- Asserts that `bs` is loaded on memory at 4-byte aligned `addr`. -/
-def AlignedBytesLoaded (s : State) (addr : BitVec 64) (bs : ByteList) : Prop :=
+def AlignedBytesLoaded (s : State)
+    (addr : BitVec 64) (bs : ByteList) : Prop :=
   (s.read memory).AlignedBytesLoadedLE addr bs
 
 theorem alignedBytesLoaded_iff (s : State) (addr : BitVec 64) (bs : ByteList) :

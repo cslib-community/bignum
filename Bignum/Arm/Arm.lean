@@ -19,17 +19,17 @@ namespace Bignum.Arm
 namespace State
 
 /-- Reads the 4-byte little-endian word at address `addr` as a bitvector. -/
-def fetch (s : State) (addr : BitVec 64) : BitVec 32 :=
+def fetch (s : State) (addr : Address 64) : BitVec 32 :=
   (s.read $ bytes addr 4).toBitVecLE.cast (by rw [length_read_bytes])
 
 /--
-Decodes the 4-byte instruction loaded on memory at address `addr`.
-Ensures that the address is 4-byte aligned.  Returns the encoded bitvector
+Decodes the 4-byte instruction loaded on memory at the 4-byte
+aligned address `addr`.  Returns the encoded bitvector
 and the resulting instruction if successful.
 -/
-def decode (s : State) (addr : BitVec 64) :
+def decode (s : State) (addr : Address 64) :
     Option (BitVec 32 × Rel State State) :=
-  if 4 ∣ addr.toNat then
+  if addr.aligned then
     let data := s.fetch addr
     match Decode.decode data with
     | none => none
@@ -40,7 +40,7 @@ def decode (s : State) (addr : BitVec 64) :
 /--
 Asserts that decoding the instruction at address `addr` results in `instr`.
 -/
-def Decode (s : State) (addr : BitVec 64) (instr : Rel State State) : Prop :=
+def Decode (s : State) (addr : Address 64) (instr : Rel State State) : Prop :=
   ∃ data, s.decode addr = some (data, instr)
 
 end State

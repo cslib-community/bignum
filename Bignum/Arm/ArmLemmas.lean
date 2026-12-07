@@ -15,7 +15,7 @@ public import Bignum.Arm.StateLemmas
 namespace Bignum.Arm
 namespace State
 
-variable (s : State) (addr : BitVec 64) (instr : Rel State State)
+variable (s : State) (addr : Address 64) (instr : Rel State State)
 
 /-! ## Instruction decoding -/
 
@@ -27,9 +27,10 @@ theorem fetch_eq_of_AlignedBytesLoaded (data : BitVec 32)
     ((ByteList.ofBitVecLE_toBitVecLE_of_length_eq _
       (length_read_bytes s addr 4) (by rw [length_read_bytes])).trans h)
 
-theorem decode_eq_none_iff : s.decode addr = none ↔ ¬ 4 ∣ addr.toNat ∨
-    Decode.decode (s.fetch addr) = none := by
-  grind [decode]
+theorem decode_eq_none_iff : s.decode addr = none ↔
+    ¬ addr.Aligned ∨ Decode.decode (s.fetch addr) = none := by
+  rw [decode]; cases _ : Decode.decode (s.fetch addr) <;>
+    split <;> simp_all [← Address.aligned_iff]
 
 theorem decode_eq_some_iff (data : BitVec 32) (instr : Rel State State) :
     s.decode addr = some (data, instr) ↔
@@ -38,13 +39,15 @@ theorem decode_eq_some_iff (data : BitVec 32) (instr : Rel State State) :
   constructor
   · simp [decode]; intro h4 h
     constructor <;> split at h <;> injections <;> try contradiction
-    · refine ⟨h4, ?_⟩; subst data; unfold Memory.BytesLoadedLE
-      rw [ByteList.length_ofBitVecLE, ← read_bytes, fetch]
+    · refine ⟨(addr.aligned_iff).mp h4, ?_⟩
+      subst data; rw [Memory.BytesLoadedLE, ByteList.length_ofBitVecLE,
+        ← read_bytes, fetch]
       exact (ByteList.ofBitVecLE_toBitVecLE_of_length_eq _
         (length_read_bytes s addr 4) _).symm
     · subst instr; assumption
-  · intro ⟨ha, hd⟩; simp [decode, ha.aligned, hd]
-    exact s.fetch_eq_of_AlignedBytesLoaded _ _ ha
+  · intro ⟨ha, hd⟩; simp [decode, hd]
+    exact ⟨(addr.aligned_iff).mpr ha.aligned,
+      s.fetch_eq_of_AlignedBytesLoaded _ _ ha⟩
 
 theorem decode_def : s.Decode addr instr ↔ ∃ data,
     s.AlignedBytesLoaded addr (.ofBitVecLE 4 data) ∧
@@ -53,7 +56,8 @@ theorem decode_def : s.Decode addr instr ↔ ∃ data,
   · simp [decode_eq_some_iff]
   · intro ⟨data, _, _⟩; exists data
 
-theorem decode_cons {addr : BitVec 64} {bs bs' : ByteList} {data : BitVec 32}
+theorem decode_cons {addr : Address 64} {bs bs' : ByteList}
+    {data : BitVec 32}
     (ha : s.AlignedBytesLoaded addr bs)
     (hpop : bs.popBitVecLE 4 = some (data, bs'))
     ⦃instr : Rel State State⦄
