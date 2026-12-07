@@ -26,27 +26,41 @@ theorem simple_spec (pc a b : BitVec 64) :
       s.read X2 = a)
     (MayChange [PC, X2]) := by  -- frame
   simp [Rel.Ensures]; intro s hl hPC hX0 hX1
-  sorry
-  --
-  -- have HH := s.decode_cons (ha := hl)
-  -- simp [simple, ByteList.popBitVecLE, ByteList.popLE,
-  -- ByteList.toBitVecLE] at HH
-  -- have HH' := HH [66#8, 0#8, 1#8, 203#8] 2332033058#32
-  -- simp [Decode.decode, Decode.addOp] at HH'
-  -- rcases HH' with ⟨HH'₀, HH'₁⟩
-  -- --
-  -- apply Rel.Eventually.step
-  -- · simp [arm, hPC, HH'₀, Rel.Seq, Component.Assign, ADD]
-  -- · intro s' hss'
-  --   --
-  --   have II := State.decode_cons (ha := HH'₁)
-  --   simp [ByteList.popBitVecLE, ByteList.popLE,
-  --   ByteList.toBitVecLE] at II
-  --   have II' := II [] 3405840450#32
-  --   simp [Decode.decode, Decode.addOp] at II'
-  --   rcases II' with ⟨II'₀, _⟩
-  --   --
-  --   apply Rel.Eventually.step
-  --   · simp [arm]
-  --     sorry
-  --   · sorry
+  have hLSL : ShiftType.ofBitVec 0#2 = .LSL := rfl
+  -- First instruction: add x2, x1, x0
+  have h₁ := s.decode_cons hl rfl
+  simp [simple, ByteList.toBitVecLE, BitVec.cast, Decode.decode,
+    Decode.addOp, hLSL, shifted_LSL_zero] at h₁
+  obtain ⟨⟨_, hdec₁⟩, hl₁⟩ := h₁
+  apply Rel.Eventually.step
+  · simp [arm, hPC, hdec₁, Rel.Seq, Component.Assign, ADD]
+  · intro s₁ hs₁
+    simp [arm, hPC, hdec₁, Rel.Seq, Component.Assign, ADD] at hs₁
+    have hPC₁ : s₁.read PC = pc + 4#64 := by
+      subst s₁
+      simp [State.read, XREG, PC, registers, Component.compose,
+        Component.element]
+    -- Second instruction: sub x2, x2, x1
+    have h₂ := s₁.decode_cons (by subst s₁; exact hl₁) rfl
+    simp [ByteList.toBitVecLE, BitVec.cast, Decode.decode, Decode.addOp,
+      hLSL, shifted_LSL_zero] at h₂
+    obtain ⟨⟨_, hdec₂⟩, -⟩ := h₂
+    apply Rel.Eventually.step
+    · simp [arm, hPC₁, hdec₂, Rel.Seq, Component.Assign, SUB]
+    · intro s₂ hs₂
+      simp [arm, hPC₁, hdec₂, Rel.Seq, Component.Assign, SUB] at hs₂
+      subst s₁ s₂
+      apply Rel.Eventually.base
+      simp only [State.read, XREG, PC, registers, Component.compose,
+        Component.element] at hX0 hX1 hPC ⊢
+      simp at hX0 hX1
+      simp [MayChange, Rel.Seq, Component.Assigns, Component.Assign]
+      constructor
+      · constructor
+        · bv_omega
+        · rw [hX0, BitVec.add_comm, BitVec.add_sub_cancel]
+      · exists { s with _PC := pc + 4#64 + 4#64 }
+        refine ⟨⟨pc + 4#64 + 4#64, rfl⟩, rfl,
+          ⟨s._registers 1#5 + s._registers 0#5 - s._registers 1#5, ?_⟩, ?_⟩
+        · funext i; split <;> rfl
+        · simp
