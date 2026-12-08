@@ -118,10 +118,9 @@ theorem aligned_iff {w : Nat} (addr : Address w) :
     addr.aligned ↔ addr.Aligned := by
   simp only [aligned, Aligned, beq_iff_eq, ← BitVec.toNat_inj,
     BitVec.toNat_and, BitVec.toNat_ofNat, Nat.zero_mod]
-  have h := addr.isLt
-  rw [← Nat.mod_eq_of_lt h, ← Nat.and_mod_two_pow, Nat.mod_eq_of_lt h,
-    show (3 : Nat) = 2 ^ 2 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod,
-    Nat.mod_eq_of_lt (by lia)]
+  rw [← Nat.mod_eq_of_lt addr.isLt, ← Nat.and_mod_two_pow,
+    Nat.mod_eq_of_lt addr.isLt, show (3 : Nat) = 2 ^ 2 - 1 from rfl,
+    Nat.and_two_pow_sub_one_eq_mod, Nat.mod_eq_of_lt (by lia)]
   lia
 
 instance {w : Nat} (addr : Address w) : Decidable (addr.Aligned) :=
@@ -237,37 +236,6 @@ instance {w : Nat} (mem : Memory w) (addr : Address w) (bs : ByteList) :
     Decidable (BytesLoadedLE mem addr bs) :=
   decidable_of_iff (bytesLoadedLE mem addr bs)
     (bytesLoadedLE_iff mem addr bs)
-
-/--
-Asserts that byte list `bs` is loaded at 4-byte aligned address `addr`.
--/
-structure AlignedBytesLoadedLE {w : Nat} (mem : Memory w)
-    (addr : Address w) (bs : ByteList) : Prop where
-  /-- Address `addr` is 4-byte aligned. -/
-  aligned : addr.Aligned
-  /-- Byte list `bs` is loaded at address `addr`. -/
-  bytesLoadedLE : mem.BytesLoadedLE addr bs
-
-/--
-Tests whether byte list `bs` is loaded at 4-byte aligned address `addr`.
--/
-def alignedBytesLoadedLE {w : Nat} (mem : Memory w)
-    (addr : Address w) (bs : ByteList) : Bool :=
-  addr.aligned && mem.bytesLoadedLE addr bs
-
-theorem alignedBytesLoadedLE_iff {w : Nat}
-    (mem : Memory w) (addr : Address w) (bs : ByteList) :
-    mem.alignedBytesLoadedLE addr bs ↔
-    mem.AlignedBytesLoadedLE addr bs := by
-  simp only [alignedBytesLoadedLE, Bool.and_eq_true]
-  constructor <;> intro ⟨hl, hr⟩
-  · exact ⟨addr.aligned_iff.mp hl, (mem.bytesLoadedLE_iff _ _).mp hr⟩
-  · exact ⟨addr.aligned_iff.mpr hl, (mem.bytesLoadedLE_iff _ _ ).mpr hr⟩
-
-instance {w : Nat} (mem : Memory w) (addr : Address w) (bs : ByteList) :
-    Decidable (mem.AlignedBytesLoadedLE addr bs) :=
-  decidable_of_iff (mem.alignedBytesLoadedLE addr bs)
-    (mem.alignedBytesLoadedLE_iff addr bs)
 
 end Memory
 end Bignum

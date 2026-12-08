@@ -220,6 +220,28 @@ theorem popBitVecLE_eq_some_iff
 
 end ByteList
 
+/-! ## Address -/
+
+namespace Address
+
+theorem aligned_add {w : Nat} {a b : Address w}
+    (ha : a.Aligned) (hb : b.Aligned) : (a + b).Aligned := by
+  rw [Aligned] at ha hb ⊢; rw [BitVec.toNat_add]
+  rcases w with _ | _ | w <;> try lia
+  exact (Nat.dvd_mod_iff (Nat.pow_dvd_pow 2 (by lia : 2 ≤ w + 2))).mpr
+    (Nat.dvd_add ha hb)
+
+theorem aligned_ofNat {w n : Nat} (h : 4 ∣ n) :
+    Aligned (BitVec.ofNat w n : Address w) := by
+  rw [Aligned, BitVec.toNat_ofNat]
+  rcases w with _ | _ | w <;> try lia
+  exact (Nat.dvd_mod_iff (Nat.pow_dvd_pow 2 (by lia : 2 ≤ w + 2))).mpr h
+
+theorem aligned_four {w : Nat} : Aligned (4#w : Address w) :=
+  aligned_ofNat (Nat.dvd_refl 4)
+
+end Address
+
 /-! ## Memory -/
 
 namespace Memory
@@ -545,61 +567,19 @@ theorem BytesLoadedLE_append (bs₁ bs₂ : ByteList) :
     mem.BytesLoadedLE (addr + .ofNat w bs₁.length) bs₂ := by
   apply readBytesLE_length_append_eq_append_iff
 
+theorem BytesLoadedLE_append_aligned (ha : addr.Aligned)
+    (bs₁ bs₂ : ByteList) (h : 4 ∣ bs₁.length) :
+    mem.BytesLoadedLE addr (bs₁ ++ bs₂) ↔
+    mem.BytesLoadedLE addr bs₁ ∧
+    let addr' : Address w := (addr + .ofNat w bs₁.length)
+    addr'.Aligned ∧ mem.BytesLoadedLE addr' bs₂ := by
+  simp only [BytesLoadedLE_append,
+    Address.aligned_add ha (Address.aligned_ofNat h), true_and]
+
 theorem BytesLoadedLE_ofBitVecLE_iff (len : Nat) {w : Nat} (bv : BitVec w) :
     mem.BytesLoadedLE addr (.ofBitVecLE len bv) ↔
     mem.readBytesLE addr len = .ofBitVecLE len bv := by
   simp [BytesLoadedLE, ByteList.length_ofBitVecLE]
-
-/-! ### AlignedBytesLoadedLE -/
-
-theorem AlignedBytesLoadedLE_nil (ha : addr.Aligned) :
-    mem.AlignedBytesLoadedLE addr [] :=
-  ⟨ha, mem.BytesLoadedLE_nil addr⟩
-
-theorem AlignedBytesLoadedLE_append (bs₁ bs₂ : ByteList) :
-    mem.AlignedBytesLoadedLE addr (bs₁ ++ bs₂) ↔
-    mem.AlignedBytesLoadedLE addr bs₁ ∧
-    mem.BytesLoadedLE (addr + .ofNat w bs₁.length) bs₂ := by
-  constructor
-  · intro h; have ha := (BytesLoadedLE_append _ _ _ _).mp h.bytesLoadedLE
-    exact ⟨⟨h.aligned, ha.left⟩, ha.right⟩
-  · intro ⟨hl, hr⟩
-    exact ⟨hl.aligned, (mem.BytesLoadedLE_append addr bs₁ bs₂).mpr
-      ⟨hl.bytesLoadedLE, hr⟩⟩
-
-theorem AlignedBytesLoadedLE_append'
-    (bs₁ bs₂ : ByteList) (h : 4 ∣ bs₁.length) :
-    mem.AlignedBytesLoadedLE addr (bs₁ ++ bs₂) ↔
-    mem.AlignedBytesLoadedLE addr bs₁ ∧
-    mem.AlignedBytesLoadedLE (addr + .ofNat w bs₁.length) bs₂ := by
-  constructor
-  · rw [AlignedBytesLoadedLE_append]; intro ⟨hl, hr⟩
-    refine ⟨hl, ⟨?_, hr⟩⟩; have ha := hl.aligned
-    rw [Address.Aligned] at ha ⊢
-    rw [BitVec.toNat_add, BitVec.toNat_ofNat]
-    by_cases 2 ≤ w
-    · have h4 : 4 ∣ 2^w := by
-        rw [show w = 2 + (w - 2) by lia, Nat.pow_add]
-        apply Nat.dvd_mul_right
-      rw [Nat.dvd_mod_iff h4]; apply Nat.dvd_add ha
-      rw [Nat.dvd_mod_iff h4]; assumption
-    · have hw : w = 0 ∨ w = 1 := by omega
-      rcases hw with rfl | rfl <;> omega
-  · intro ⟨hl, hr⟩; rw [AlignedBytesLoadedLE_append]
-    exact ⟨hl, hr.bytesLoadedLE⟩
-
-theorem AlignedBytesLoadedLE_ofBitVecLE_iff
-    (len : Nat) {w : Nat} (bv : BitVec w) :
-    mem.AlignedBytesLoadedLE addr (.ofBitVecLE len bv) ↔
-    4 ∣ addr.toNat ∧ mem.readBytesLE addr len = .ofBitVecLE len bv := by
-  constructor
-  · intro ha; constructor
-    · exact ha.aligned
-    · apply (BytesLoadedLE_ofBitVecLE_iff _ _ _ _).mp ha.bytesLoadedLE
-  · intro ⟨ha, hb⟩; constructor
-    · exact ha
-    · apply (BytesLoadedLE_ofBitVecLE_iff _ _ _ _).mpr hb
-
 
 end Memory
 end Bignum

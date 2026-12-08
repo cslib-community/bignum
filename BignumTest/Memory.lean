@@ -78,12 +78,3 @@ example : (mem.writeBytesNatLE
 example : (.allZeros : Memory 64).BytesLoadedLE 0#64 [0#8,0#8] := by decide
 example : (.allOnes : Memory 64).BytesLoadedLE
     0#64 [0xff#8,0xff#8] := by decide
-
-/-! ### AlignedBytesLoadedLE -/
-
-example : (.allZeros : Memory 64).AlignedBytesLoadedLE
-    0#64 [0#8,0#8] := by decide
-example : (.allZeros : Memory 64).AlignedBytesLoadedLE
-    4#64 [0#8,0#8] := by decide
-example : ¬(.allZeros : Memory 64).AlignedBytesLoadedLE
-    6#64 [0#8,0#8] := by decide

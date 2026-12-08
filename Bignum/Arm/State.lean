@@ -233,24 +233,9 @@ instance (s : State) (addr : Address 64) (bs : ByteList) :
     Decidable (BytesLoaded s addr bs) :=
   decidable_of_iff (s.bytesLoaded addr bs) (s.bytesLoaded_iff addr bs)
 
-/-- Asserts that `bs` is loaded on memory at 4-byte aligned `addr`. -/
-def AlignedBytesLoaded (s : State)
-    (addr : Address 64) (bs : ByteList) : Prop :=
-  (s.read memory).AlignedBytesLoadedLE addr bs
-
-/-- Tests whether `bs` is loaded on memory at 4-byte aligned `addr`. -/
-def alignedBytesLoaded (s : State)
-    (addr : Address 64) (bs : ByteList) : Bool :=
-  (s.read memory).alignedBytesLoadedLE addr bs
-
-theorem alignedBytesLoaded_iff (s : State) (addr : Address 64) (bs : ByteList) :
-    s.alignedBytesLoaded addr bs ↔ s.AlignedBytesLoaded addr bs := by
-  rw [alignedBytesLoaded, AlignedBytesLoaded, Memory.alignedBytesLoadedLE_iff]
-
-instance (s : State) (addr : Address 64) (bs : ByteList) :
-    Decidable (AlignedBytesLoaded s addr bs) :=
-  decidable_of_iff (s.alignedBytesLoaded addr bs)
-    (s.alignedBytesLoaded_iff addr bs)
+/-- Asserts that `bs` is loaded on memory at 4-byte-aligned `addr`. -/
+def AlignedBytesLoaded (s : State) (addr : Address 64) (bs : ByteList) : Prop :=
+  addr.Aligned ∧ s.BytesLoaded addr bs
 
 end State
 end Bignum.Arm

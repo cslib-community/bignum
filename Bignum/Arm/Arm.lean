@@ -29,7 +29,7 @@ and the resulting instruction if successful.
 -/
 def decode (s : State) (addr : Address 64) :
     Option (BitVec 32 × Rel State State) :=
-  if addr.aligned then
+  if addr.Aligned then
     let data := s.fetch addr
     match Decode.decode data with
     | none => none

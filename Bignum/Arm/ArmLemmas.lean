@@ -27,42 +27,26 @@ theorem fetch_iff (data : BitVec 32) :
   · intro h; subst h; exact hb.symm
   · intro h; exact ByteList.ofBitVecLE_inj _ _ rfl (hb.trans h)
 
-theorem fetch_aligned_iff (ha : addr.Aligned) (data : BitVec 32) :
-    s.fetch addr = data ↔ s.AlignedBytesLoaded addr (.ofBitVecLE 4 data) := by
-  rw [AlignedBytesLoaded, fetch_iff, BytesLoaded]
-  constructor
-  · intro h; exact ⟨ha, h⟩
-  · intro h; exact h.bytesLoadedLE
-
 theorem decode_eq_none_iff : s.decode addr = none ↔
     ¬ addr.Aligned ∨ Decode.decode (s.fetch addr) = none := by
   rw [decode]; cases _ : Decode.decode (s.fetch addr) <;>
-    split <;> simp_all [← Address.aligned_iff]
+    constructor <;> simp_all [← Address.aligned_iff]
 
 theorem decode_eq_some_iff (data : BitVec 32) (instr : Rel State State) :
     s.decode addr = some (data, instr) ↔
     s.AlignedBytesLoaded addr (.ofBitVecLE 4 data) ∧
     Decode.decode (s.fetch addr) = some instr := by
+  rw [decode, AlignedBytesLoaded, ← fetch_iff]
   constructor
-  · simp [decode]; intro h4 h
-    constructor <;> split at h <;> injections <;> try contradiction
-    · refine ⟨(addr.aligned_iff).mp h4, ?_⟩
-      subst data; rw [Memory.BytesLoadedLE, ByteList.length_ofBitVecLE,
-        ← read_bytes, fetch]
-      exact (ByteList.ofBitVecLE_toBitVecLE_of_length_eq _
-        (length_read_bytes s addr 4) _).symm
-    · subst instr; assumption
-  · intro ⟨ha, hd⟩; simp [decode, hd]
-    constructor
-    · exact (addr.aligned_iff).mpr ha.aligned
-    · exact (s.fetch_iff_of_aligned _ ha.aligned data).mpr ha
+  · cases h : Decode.decode (s.fetch addr) <;> simp_all
+  · simp_all
 
-theorem decode_def : s.Decode addr instr ↔
+theorem decode_def (addr : Address 64) : s.Decode addr instr ↔
     ∃ data, s.AlignedBytesLoaded addr (.ofBitVecLE 4 data) ∧
       s.decode addr = some (data, instr) := by
   rw [Decode]; constructor
-  · simp [decode_eq_some_iff]
-  · intro ⟨data, _, _⟩; exists data
+  · intro ⟨data, h⟩; refine ⟨data, ((s.decode_eq_some_iff _ _ _).mp h).1, h⟩
+  · intro ⟨data, _, h⟩; exact ⟨data, h⟩
 
 theorem decode_cons {addr : Address 64} {bs bs' : ByteList} {data : BitVec 32}
     (ha : s.AlignedBytesLoaded addr bs)
@@ -74,20 +58,22 @@ theorem decode_cons {addr : Address 64} {bs bs' : ByteList} {data : BitVec 32}
     ⟨hn, htb, rfl⟩
   have h4 : (bs.take 4).length = 4 := by
     rw [List.length_take, Nat.min_eq_left hn]
-  have := (Memory.AlignedBytesLoadedLE_append' (s.read memory) addr
-    (bs.take 4) (bs.drop 4) (by rw [h4]; exact Nat.dvd_refl 4)).mp
-    (by rw [List.take_append_drop]; exact ha)
+  have := (Memory.BytesLoadedLE_append (s.read memory) addr
+    (bs.take 4) (bs.drop 4)).mp
+    (by rw [List.take_append_drop]; exact ha.right)
   rw [h4] at this
-  refine ⟨?_, this.2⟩
+  refine ⟨?_, Address.aligned_add ha.left Address.aligned_four, this.2⟩
   have hd : bs.take 4 = ByteList.ofBitVecLE 4 data := by
     rw [← ByteList.ofBitVecLE_toBitVecLE_of_length_eq (bs.take 4) h4
       (by rw [h4]), htb]
     simp
-  have ha' : s.AlignedBytesLoaded addr (.ofBitVecLE 4 data) :=
+  have ha' : s.BytesLoaded addr (.ofBitVecLE 4 data) :=
     hd ▸ this.1
-  apply (s.decode_def _ _).mpr; refine ⟨data, ha', ?_⟩
-  exact (s.decode_eq_some_iff _ _ _).mpr
-    ⟨ha', (s.fetch_eq_of_AlignedBytesLoaded _ _ ha') ▸ hdec⟩
+  exists data
+  rw [s.decode_eq_some_iff]
+  constructor
+  · exact ⟨ha.left, ha'⟩
+  · rw [← hdec]; congr; rw [fetch_iff]; assumption
 
 end State
 end Bignum.Arm

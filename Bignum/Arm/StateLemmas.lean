@@ -191,18 +191,6 @@ theorem BytesLoaded_ofBitVecLE_iff (len : Nat) {w : Nat} (bv : BitVec w) :
   rw [BytesLoaded, read_bytes]
   apply Memory.BytesLoadedLE_ofBitVecLE_iff
 
-theorem AlignedBytesLoaded_nil (ha : addr.Aligned) :
-    s.AlignedBytesLoaded addr [] := by
-  rw [AlignedBytesLoaded]
-  apply Memory.AlignedBytesLoadedLE_nil _ _ ha
-
-theorem AlignedBytesLoaded_ofBitVecLE_iff
-    (len : Nat) {w : Nat} (bv : BitVec w) :
-    s.AlignedBytesLoaded addr (.ofBitVecLE len bv) ↔
-    addr.Aligned ∧ s.read (bytes addr len) = .ofBitVecLE len bv := by
-  rw [AlignedBytesLoaded, read_bytes]
-  apply Memory.AlignedBytesLoadedLE_ofBitVecLE_iff
-
 end State
 
 end Bignum.Arm
