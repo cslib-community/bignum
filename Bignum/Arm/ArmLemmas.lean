@@ -19,13 +19,20 @@ variable (s : State) (addr : Address 64) (instr : Rel State State)
 
 /-! ## Instruction decoding -/
 
-theorem fetch_eq_of_AlignedBytesLoaded (data : BitVec 32)
-    (ha : s.AlignedBytesLoaded addr (.ofBitVecLE 4 data)) :
-    s.fetch addr = data := by
-  have h := ((s.AlignedBytesLoaded_ofBitVecLE_iff _ _ _).mp ha).2
-  exact ByteList.ofBitVecLE_inj _ _ rfl
-    ((ByteList.ofBitVecLE_toBitVecLE_of_length_eq _
-      (length_read_bytes s addr 4) (by rw [length_read_bytes])).trans h)
+theorem fetch_iff (data : BitVec 32) :
+    s.fetch addr = data ↔ s.BytesLoaded addr (.ofBitVecLE 4 data) := by
+  have hb := ByteList.ofBitVecLE_toBitVecLE_of_length_eq _
+    (length_read_bytes s addr 4) (by rw [length_read_bytes])
+  rw [s.BytesLoaded_ofBitVecLE_iff]; constructor
+  · intro h; subst h; exact hb.symm
+  · intro h; exact ByteList.ofBitVecLE_inj _ _ rfl (hb.trans h)
+
+theorem fetch_aligned_iff (ha : addr.Aligned) (data : BitVec 32) :
+    s.fetch addr = data ↔ s.AlignedBytesLoaded addr (.ofBitVecLE 4 data) := by
+  rw [AlignedBytesLoaded, fetch_iff, BytesLoaded]
+  constructor
+  · intro h; exact ⟨ha, h⟩
+  · intro h; exact h.bytesLoadedLE
 
 theorem decode_eq_none_iff : s.decode addr = none ↔
     ¬ addr.Aligned ∨ Decode.decode (s.fetch addr) = none := by
@@ -46,18 +53,18 @@ theorem decode_eq_some_iff (data : BitVec 32) (instr : Rel State State) :
         (length_read_bytes s addr 4) _).symm
     · subst instr; assumption
   · intro ⟨ha, hd⟩; simp [decode, hd]
-    exact ⟨(addr.aligned_iff).mpr ha.aligned,
-      s.fetch_eq_of_AlignedBytesLoaded _ _ ha⟩
+    constructor
+    · exact (addr.aligned_iff).mpr ha.aligned
+    · exact (s.fetch_iff_of_aligned _ ha.aligned data).mpr ha
 
-theorem decode_def : s.Decode addr instr ↔ ∃ data,
-    s.AlignedBytesLoaded addr (.ofBitVecLE 4 data) ∧
-    s.decode addr = some (data, instr) := by
-  unfold Decode; constructor
+theorem decode_def : s.Decode addr instr ↔
+    ∃ data, s.AlignedBytesLoaded addr (.ofBitVecLE 4 data) ∧
+      s.decode addr = some (data, instr) := by
+  rw [Decode]; constructor
   · simp [decode_eq_some_iff]
   · intro ⟨data, _, _⟩; exists data
 
-theorem decode_cons {addr : Address 64} {bs bs' : ByteList}
-    {data : BitVec 32}
+theorem decode_cons {addr : Address 64} {bs bs' : ByteList} {data : BitVec 32}
     (ha : s.AlignedBytesLoaded addr bs)
     (hpop : bs.popBitVecLE 4 = some (data, bs'))
     ⦃instr : Rel State State⦄

@@ -18,7 +18,7 @@ namespace Bignum.Arm
 
 namespace State
 
-/-- Reads the 4-byte little-endian word at address `addr` as a bitvector. -/
+/-- Reads the 4-byte little-endian word at `addr` as a bitvector. -/
 def fetch (s : State) (addr : Address 64) : BitVec 32 :=
   (s.read $ bytes addr 4).toBitVecLE.cast (by rw [length_read_bytes])
 

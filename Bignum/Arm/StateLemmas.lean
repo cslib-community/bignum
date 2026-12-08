@@ -182,6 +182,15 @@ namespace State
 
 variable (s : State) (addr : Address 64)
 
+theorem BytesLoaded_nil : s.BytesLoaded addr [] := by
+  rw [BytesLoaded]; apply Memory.BytesLoadedLE_nil
+
+theorem BytesLoaded_ofBitVecLE_iff (len : Nat) {w : Nat} (bv : BitVec w) :
+    s.BytesLoaded addr (.ofBitVecLE len bv) ↔
+    s.read (bytes addr len) = .ofBitVecLE len bv := by
+  rw [BytesLoaded, read_bytes]
+  apply Memory.BytesLoadedLE_ofBitVecLE_iff
+
 theorem AlignedBytesLoaded_nil (ha : addr.Aligned) :
     s.AlignedBytesLoaded addr [] := by
   rw [AlignedBytesLoaded]

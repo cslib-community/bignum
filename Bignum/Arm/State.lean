@@ -217,25 +217,40 @@ def bytes (addr : Address 64) (len : Nat) : Component State ByteList :=
 
 namespace State
 
+/-- Asserts that `bs` is loaded on memory at `addr`. -/
+def BytesLoaded (s : State) (addr : Address 64) (bs : ByteList) : Prop :=
+  (s.read memory).BytesLoadedLE addr bs
+
+/-- Tests whether `bs` is loaded on memory at `addr`. -/
+def bytesLoaded (s : State) (addr : Address 64) (bs : ByteList) : Bool :=
+  (s.read memory).bytesLoadedLE addr bs
+
+theorem bytesLoaded_iff (s : State) (addr : Address 64) (bs : ByteList) :
+    s.bytesLoaded addr bs ↔ s.BytesLoaded addr bs := by
+  rw [bytesLoaded, BytesLoaded, Memory.bytesLoadedLE_iff]
+
+instance (s : State) (addr : Address 64) (bs : ByteList) :
+    Decidable (BytesLoaded s addr bs) :=
+  decidable_of_iff (s.bytesLoaded addr bs) (s.bytesLoaded_iff addr bs)
+
+/-- Asserts that `bs` is loaded on memory at 4-byte aligned `addr`. -/
+def AlignedBytesLoaded (s : State)
+    (addr : Address 64) (bs : ByteList) : Prop :=
+  (s.read memory).AlignedBytesLoadedLE addr bs
+
 /-- Tests whether `bs` is loaded on memory at 4-byte aligned `addr`. -/
 def alignedBytesLoaded (s : State)
     (addr : Address 64) (bs : ByteList) : Bool :=
   (s.read memory).alignedBytesLoadedLE addr bs
 
-/-- Asserts that `bs` is loaded on memory at 4-byte aligned `addr`. -/
-def AlignedBytesLoaded (s : State)
-    (addr : BitVec 64) (bs : ByteList) : Prop :=
-  (s.read memory).AlignedBytesLoadedLE addr bs
-
-theorem alignedBytesLoaded_iff (s : State) (addr : BitVec 64) (bs : ByteList) :
+theorem alignedBytesLoaded_iff (s : State) (addr : Address 64) (bs : ByteList) :
     s.alignedBytesLoaded addr bs ↔ s.AlignedBytesLoaded addr bs := by
-  rw [alignedBytesLoaded, AlignedBytesLoaded,
-    Memory.alignedBytesLoadedLE_iff]
+  rw [alignedBytesLoaded, AlignedBytesLoaded, Memory.alignedBytesLoadedLE_iff]
 
-instance (s : State) (addr : BitVec 64) (bs : ByteList) :
+instance (s : State) (addr : Address 64) (bs : ByteList) :
     Decidable (AlignedBytesLoaded s addr bs) :=
-  decidable_of_iff
-    (s.alignedBytesLoaded addr bs) (s.alignedBytesLoaded_iff addr bs)
+  decidable_of_iff (s.alignedBytesLoaded addr bs)
+    (s.alignedBytesLoaded_iff addr bs)
 
 end State
 end Bignum.Arm
